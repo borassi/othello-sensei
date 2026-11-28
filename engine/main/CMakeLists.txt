@@ -89,12 +89,25 @@ target_link_libraries( # Specifies the target library.
         xot
 )
 
-add_library(
-        ui
-        SHARED
-        ui.h
-        ui.cpp
-)
+# Emscripten treats SHARED libraries as side modules (a separate .so that the
+# main .wasm must load at runtime). The web build ships a single .wasm/.data
+# pair, so link the UI code statically there. Other platforms (Flutter/FFI)
+# still need the shared library.
+if(EMSCRIPTEN)
+  add_library(
+          ui
+          STATIC
+          ui.h
+          ui.cpp
+  )
+else()
+  add_library(
+          ui
+          SHARED
+          ui.h
+          ui.cpp
+  )
+endif()
 
 target_link_libraries( # Specifies the target library.
         ui
