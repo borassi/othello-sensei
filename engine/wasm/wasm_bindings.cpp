@@ -100,6 +100,24 @@ emscripten::val GetCurrentEvaluation(uintptr_t ptr, int thread_id) {
   return AnnotationToJS(ann);
 }
 
+// Return the annotations along the main line of the current game, starting
+// from the starting position. Used by the web UI to draw the score graph and
+// to report the error of each player without having to navigate the tree from
+// Javascript (the tree pointers are not exposed to JS).
+emscripten::val GetMainLine(uintptr_t ptr) {
+  emscripten::val result = emscripten::val::array();
+
+  struct Annotations* ann =
+      GetFirstAnnotations(reinterpret_cast<void*>(ptr));
+  int index = 0;
+  while (ann != nullptr) {
+    result.set(index++, AnnotationToJS(ann));
+    ann = ann->next_state_primary;
+  }
+
+  return result;
+}
+
 // Return the children evaluations as Javascript objects.
 emscripten::val GetChildrenEvaluations(uintptr_t ptr, int thread_id) {
   emscripten::val result = emscripten::val::array();
@@ -269,6 +287,10 @@ EMSCRIPTEN_BINDINGS(othello_module) {
     }));
     function("getCurrentAnnotations", &wrap<GetCurrentAnnotations>::call, allow_raw_pointers());
     function("getStartAnnotations",   &wrap<GetStartAnnotations>::call,   allow_raw_pointers());
+    function("getMainLine", optional_override([](uintptr_t ptr) {
+      return GetMainLine(ptr);
+    }));
+    function("isAnalyzing", &wrap<IsAnalyzing>::call);
     function("getGameToSave",         &wrap<GetGameToSave>::call,         allow_raw_pointers());
     function("mutableGameMetadata",   &wrap<MutableGameMetadata>::call,   allow_raw_pointers());
     function("getThorMetadata",       &wrap<GetThorMetadata>::call,       allow_raw_pointers());

@@ -65,7 +65,11 @@ class Main {
       return false;
     }
     bool success = ToState(current_state_->NextState(square), true);
-    if (success && evaluate_params_.sensei_action != SENSEI_EVALUATES) {
+    if (success) {
+      // A move clicked on the board must become the primary line, otherwise
+      // the web UI keeps reporting the previously analysed line and cannot
+      // navigate through the moves the user just played. Automatic moves
+      // already are the primary line, so this is a no-op for them.
       current_state_->SetPrimaryLine();
     }
     return success;
@@ -159,6 +163,16 @@ class Main {
     last_state_flutter_ = first_state_;
     return last_state_flutter_->GetAnnotations();
   }
+
+  // Returns the annotations of the root of the game tree. Used by the web UI
+  // to walk the analyzed main line (the pointer is only read on the UI thread,
+  // after the engine signalled completion through UpdateAnnotations).
+  Annotations* GetFirstAnnotationsForUi() {
+    last_state_flutter_ = first_state_;
+    return last_state_flutter_->GetAnnotations();
+  }
+
+  bool IsAnalyzing() const { return analyzing_ != 0; }
 
   void RandomXot(const std::string& source_name) {
     Sequence sequence = xot_handler_.RandomSequence(source_name);
