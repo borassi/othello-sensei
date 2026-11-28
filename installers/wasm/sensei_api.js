@@ -62,9 +62,16 @@ export class SenseiAPI {
     });
   }
 
-  async init(onSetBoard, onUpdateAnnotations, onUpdateTimers) {
+  async init(onSetBoard, onUpdateAnnotations, onUpdateTimers, onSendMessage) {
     // The factory returns the module instance directly when using EXPORT_ES6
     this._engine = await sensei_wasm_generated();
+
+    // Register the callbacks before mainInit(), because the Main constructor
+    // creates the first board and would otherwise miss the callback.
+    if (typeof this._engine.setCallbacks === 'function') {
+      this._engine.setCallbacks(
+          onSetBoard, onUpdateAnnotations, onUpdateTimers, onSendMessage);
+    }
 
     this._enginePtr = this._engine.mainInit(
       "assets/pattern_evaluator.dat",
