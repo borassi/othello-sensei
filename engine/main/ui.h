@@ -96,6 +96,12 @@ EXPORT
 struct Annotations* GetStartAnnotations(void* ptr, int current_thread);
 
 EXPORT
+struct Annotations* GetFirstAnnotations(void* ptr);
+
+EXPORT
+bool IsAnalyzing(void* ptr);
+
+EXPORT
 void Stop(void* ptr);
 
 EXPORT

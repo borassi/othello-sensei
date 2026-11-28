@@ -86,6 +86,14 @@ Annotations* GetStartAnnotations(void* ptr, int current_thread) {
   return static_cast<Main*>(ptr)->GetStartAnnotations(current_thread);
 }
 
+Annotations* GetFirstAnnotations(void* ptr) {
+  return static_cast<Main*>(ptr)->GetFirstAnnotationsForUi();
+}
+
+bool IsAnalyzing(void* ptr) {
+  return static_cast<Main*>(ptr)->IsAnalyzing();
+}
+
 void RandomXot(void* ptr, char* source) { static_cast<Main*>(ptr)->RandomXot(source); }
 
 void SetXotState(void* ptr, XotState xot_state) { static_cast<Main*>(ptr)->SetXotState(xot_state); }
