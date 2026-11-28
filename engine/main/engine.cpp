@@ -87,22 +87,22 @@ Engine::Engine(
     boards_to_evaluate_(),
     num_boards_to_evaluate_(0),
     current_thread_(0),
-    current_future_(std::async(
-        std::launch::async, &Engine::Initialize, this, evals_filepath, book_filepath).share()),
+    current_future_(std::async(std::launch::deferred, [] {}).share()),
     thor_metadata_(),
     last_first_state_(nullptr),
     last_state_(nullptr) {
+  // Load the evaluator and book on the calling (main) thread. Emscripten's
+  // JavaScript filesystem proxies file reads from pthreads to the main thread,
+  // which is very slow in Firefox. Doing this here avoids that round trip.
+  Initialize(evals_filepath, book_filepath);
   BuildThor(thor_filepath, saved_games_filepath);
 }
 
 void Engine::Initialize(
     const std::string& evals_filepath,
     const std::string& book_filepath) {
-  auto future_evals = std::async(std::launch::async, &Engine::BuildEvals, this, evals_filepath);
-  auto future_book = std::async(std::launch::async, &Engine::BuildBook, this, book_filepath);
-
-  future_evals.get();
-  future_book.get();
+  BuildEvals(evals_filepath);
+  BuildBook(book_filepath);
   CreateBoardsToEvaluate();
 }
 

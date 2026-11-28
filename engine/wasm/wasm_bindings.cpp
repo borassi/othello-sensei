@@ -22,26 +22,38 @@
 
 using namespace emscripten;
 
-// We need static storage for JS callbacks because C function pointers
-// don't carry "context" (like JS 'this' or closures).
-static val js_set_board = val::undefined();
-static val js_update_annotations = val::undefined();
+// C function pointers cannot carry a JS closure, so callbacks passed to
+// setCallbacks() are stored on the window object. MAIN_THREAD_EM_ASM can then
+// invoke them from any thread, and old clients that used window.onSetBoard
+// directly keep working as a fallback.
+void SetWasmCallbacks(val set_board, val update_annotations, val update_timers,
+                      val send_message) {
+  val window = val::global("window");
+  window.set("__sensei_onSetBoard", set_board);
+  window.set("__sensei_onUpdateAnnotations", update_annotations);
+  window.set("__sensei_onUpdateTimers", update_timers);
+  window.set("__sensei_onSendMessage", send_message);
+}
 
-// These C-style functions match the typedefs in your header
-// and forward the calls to the stored JavaScript functions.
+// These C-style functions match the typedefs in the header and forward the
+// calls to the registered JavaScript functions on the main thread.
 void WasmSetBoard(struct BoardUpdate b) {
   // We pass the struct fields as arguments to the main thread.
   // player/opponent are BitPatterns (uint64_t), which JS receives as BigInt.
   MAIN_THREAD_EM_ASM({
-                         if (typeof window.onSetBoard === 'function') {
-                           window.onSetBoard({
-                                                 player: $0,
-                                                 opponent: $1,
-                                                 black_turn: !!$2,
-                                                 last_move: $3,
-                                                 handle_game_over: !!$4,
-                                                 start_annotations: $5 // Pointer address
-                                             });
+                         var callback =
+                             (typeof window.__sensei_onSetBoard === "function")
+                                 ? window.__sensei_onSetBoard
+                                 : window.onSetBoard;
+                         if (typeof callback === "function") {
+                           callback({
+                                      player: $0,
+                                      opponent: $1,
+                                      black_turn: !!$2,
+                                      last_move: $3,
+                                      handle_game_over: !!$4,
+                                      start_annotations: $5 // Pointer address
+                                  });
                          }
                      }, b.player, b.opponent, b.black_turn, b.last_move, b.handle_game_over, b.start_annotations);
 }
@@ -118,20 +130,42 @@ emscripten::val GetChildrenEvaluations(uintptr_t ptr, int thread_id) {
 
 void WasmUpdateAnnotations(unsigned int thread_id, bool finished, int move) {
   MAIN_THREAD_EM_ASM({
-                         if (typeof window.onUpdateAnnotations === 'function') {
-                           window.onUpdateAnnotations($0, !!$1, $2);
+                         var callback =
+                             (typeof window.__sensei_onUpdateAnnotations ===
+                              "function")
+                                 ? window.__sensei_onUpdateAnnotations
+                                 : window.onUpdateAnnotations;
+                         if (typeof callback === "function") {
+                           callback($0, !!$1, $2);
                          }
                      }, thread_id, finished, move);
 }
 
 void WasmUpdateTimers(double t1, double t2) {
   MAIN_THREAD_EM_ASM({
-                         if (typeof window.onUpdateTimers === 'function') {
-                           window.onUpdateTimers($0, $1);
+                         var callback =
+                             (typeof window.__sensei_onUpdateTimers ===
+                              "function")
+                                 ? window.__sensei_onUpdateTimers
+                                 : window.onUpdateTimers;
+                         if (typeof callback === "function") {
+                           callback($0, $1);
                          }
-                     }, t1, t2);}
+                     }, t1, t2);
+}
 
-void WasmSendMessage(const char* const m) {}
+void WasmSendMessage(const char* const m) {
+  MAIN_THREAD_EM_ASM({
+                         var callback =
+                             (typeof window.__sensei_onSendMessage ===
+                              "function")
+                                 ? window.__sensei_onSendMessage
+                                 : window.onSendMessage;
+                         if (typeof callback === "function") {
+                           callback(UTF8ToString($0));
+                         }
+                     }, m);
+}
 
 // Helper for standard functions: void* -> uintptr_t
 template<auto Func> struct wrap;
@@ -189,6 +223,16 @@ EMSCRIPTEN_BINDINGS(othello_module) {
         .field("reevaluate_during_analysis", &EvaluateParams::reevaluate_during_analysis)
         .field("thor_filters",               &EvaluateParams::thor_filters)
         .field("sensei_action",              &EvaluateParams::sensei_action);
+
+    // Register the JS callbacks that the engine will invoke. These are stored
+    // on window so that MAIN_THREAD_EM_ASM can call them from worker threads.
+    function("setCallbacks", optional_override([](
+      val set_board, val update_annotations, val update_timers,
+      val send_message
+    ) {
+      SetWasmCallbacks(set_board, update_annotations, update_timers,
+                       send_message);
+    }));
 
     // Bind the initialization logic
     function("mainInit", optional_override([](
